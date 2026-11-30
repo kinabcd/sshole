@@ -40,7 +40,7 @@ Run it once in a console so you can see the generated password:
 
 ```console
 > sshole.exe
-sshole: config directory: C:\ProgramData\sshole
+sshole: config directory: C:\Users\you\sshole
 sshole: generated initial password (won't be shown again): Xy3...
 sshole: 0 authorized public key(s) loaded
 sshole: listening addr=[::]:22007
@@ -72,13 +72,14 @@ The service is set to start automatically on boot. To remove it:
 ```
 
 `svc install` registers the binary at its current path, so put it somewhere
-permanent first. Any `-dir` and `-listen` flags given before `svc install` are
-saved into the service's command line, e.g.
+permanent first. The config directory (`-dir`, `SSHOLE_CONFIG_DIR`, or the
+current directory) is resolved to an absolute path and saved into the service's
+command line, along with any `-listen` flag, e.g.
 `sshole.exe -dir D:\sshole -listen :2222 svc install`.
 
 A service runs as `LocalSystem` by default, which means **SSH sessions get
 SYSTEM privileges**. Since a service has no console, the initial password
-can't be read from its output: set your own with `sshole.exe password <password>`
+can't be read from its output: set your own with `sshole.exe password`
 before starting the service, or use public-key authentication.
 
 On Linux, `svc` subcommands are not supported; use systemd or your own
@@ -86,15 +87,9 @@ service manager to run `sshole`.
 
 ## Configuration
 
-All state lives in one directory, created on first run:
-
-| OS      | Path                     |
-|---------|--------------------------|
-| Windows | `%ProgramData%\sshole`   |
-| Linux   | `/etc/sshole`            |
-
-To use a different directory, pass `-dir <path>` or set `SSHOLE_CONFIG_DIR`.
-`-dir` takes precedence over the environment variable.
+All state lives in one directory, which defaults to the current working
+directory. To use a different directory, pass `-dir <path>` or set
+`SSHOLE_CONFIG_DIR`. `-dir` takes precedence over the environment variable.
 
 | File               | Purpose                                                    |
 |--------------------|------------------------------------------------------------|
@@ -115,10 +110,11 @@ To use a different directory, pass `-dir <path>` or set `SSHOLE_CONFIG_DIR`.
   command line to override it for one run.
 - **Use keys only:** add your public keys to `authorized_keys`, then delete
   the `passwordHash` field to turn off password login.
-- **Set or change the password:** run `sshole password <new-password>`
-  (add `-dir <path>` if you use a custom directory). Other settings are kept.
-  The password ends up in your shell history, so clear it afterwards if that
-  matters.
+- **Set or change the password:** run `sshole password` and type the new
+  password at the prompt (add `-dir <path>` if you use a custom directory).
+  Other settings are kept. You can also pass it as an argument
+  (`sshole password <new-password>`), but then it ends up in your shell
+  history, or pipe it in on stdin.
 
 Restart `sshole` after changing any of these files.
 
