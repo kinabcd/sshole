@@ -1,8 +1,6 @@
 package config
 
 import (
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -20,45 +18,33 @@ type ServerConfig struct {
 }
 
 // Load reads config.json from dir. If it doesn't exist yet, it is created
-// with a freshly generated random password; the plaintext password is
-// returned once via generatedPassword so the caller can display it (it is
-// never stored or shown again — only its bcrypt hash is persisted).
-func Load(dir string) (cfg *ServerConfig, generatedPassword string, err error) {
+// with default settings and no password.
+func Load(dir string) (*ServerConfig, error) {
 	path := filepath.Join(dir, "config.json")
 
 	data, err := os.ReadFile(path)
 	if err == nil {
-		cfg = &ServerConfig{}
+		cfg := &ServerConfig{}
 		if err := json.Unmarshal(data, cfg); err != nil {
-			return nil, "", fmt.Errorf("parse %s: %w", path, err)
+			return nil, fmt.Errorf("parse %s: %w", path, err)
 		}
 		if cfg.Listen == "" {
 			cfg.Listen = DefaultListen
 		}
-		return cfg, "", nil
+		return cfg, nil
 	}
 	if !os.IsNotExist(err) {
-		return nil, "", fmt.Errorf("read %s: %w", path, err)
+		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
 
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, "", fmt.Errorf("create %s: %w", dir, err)
+		return nil, fmt.Errorf("create %s: %w", dir, err)
 	}
-
-	password, err := randomPassword()
-	if err != nil {
-		return nil, "", fmt.Errorf("generate password: %w", err)
-	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		return nil, "", fmt.Errorf("hash password: %w", err)
-	}
-
-	cfg = &ServerConfig{Listen: DefaultListen, PasswordHash: string(hash)}
+	cfg := &ServerConfig{Listen: DefaultListen}
 	if err := save(path, cfg); err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	return cfg, password, nil
+	return cfg, nil
 }
 
 // SetPassword replaces the login password stored in dir's config.json. Other
@@ -68,6 +54,22 @@ func SetPassword(dir, password string) error {
 	if password == "" {
 		return fmt.Errorf("password must not be empty")
 	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return fmt.Errorf("hash password: %w", err)
+	}
+	return update(dir, func(cfg *ServerConfig) { cfg.PasswordHash = string(hash) })
+}
+
+// ClearPassword removes the login password from dir's config.json, which
+// disables password login. Other settings are kept.
+func ClearPassword(dir string) error {
+	return update(dir, func(cfg *ServerConfig) { cfg.PasswordHash = "" })
+}
+
+// update applies fn to dir's config.json and saves it, creating the file
+// with defaults if it doesn't exist yet.
+func update(dir string, fn func(*ServerConfig)) error {
 	path := filepath.Join(dir, "config.json")
 
 	cfg := &ServerConfig{Listen: DefaultListen}
@@ -85,11 +87,7 @@ func SetPassword(dir, password string) error {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		return fmt.Errorf("hash password: %w", err)
-	}
-	cfg.PasswordHash = string(hash)
+	fn(cfg)
 	return save(path, cfg)
 }
 
@@ -99,12 +97,4 @@ func save(path string, cfg *ServerConfig) error {
 		return err
 	}
 	return os.WriteFile(path, data, 0o600)
-}
-
-func randomPassword() (string, error) {
-	buf := make([]byte, 18)
-	if _, err := rand.Read(buf); err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(buf), nil
 }

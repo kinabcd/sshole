@@ -64,11 +64,14 @@ func main() {
 				usage()
 				os.Exit(2)
 			}
-			password := ""
-			if len(args) == 2 {
-				password = args[1]
+			switch {
+			case len(args) == 2 && args[1] == "-d":
+				err = runClearPasswordCommand(*dirOverride)
+			case len(args) == 2:
+				err = runPasswordCommand(*dirOverride, args[1])
+			default:
+				err = runPasswordCommand(*dirOverride, "")
 			}
-			err = runPasswordCommand(*dirOverride, password)
 		default:
 			fmt.Fprintf(os.Stderr, "sshole: unknown command %q\n", args[0])
 			usage()
@@ -85,7 +88,6 @@ func main() {
 	if err := svc.RunOrService(serviceName, func(ctx context.Context) error {
 		return runServer(ctx, *dirOverride, *listenOverride)
 	}); err != nil {
-		slog.Error("TRIGGER: RunOrService returned error — process is exiting", "err", err)
 		log.Fatalf("sshole: %v", err)
 	}
 	slog.Info("RunOrService returned nil — process exiting cleanly")
@@ -98,6 +100,7 @@ func usage() {
   sshole svc uninstall|start|stop                                manage the service
   sshole [-dir path] password [password]                         set the login password
                                                                  (read from stdin if omitted)
+  sshole [-dir path] password -d                                 delete the login password
   sshole -version                                                print the version
 `)
 }
@@ -152,6 +155,19 @@ func readPassword() (string, error) {
 	return password, nil
 }
 
+func runClearPasswordCommand(dirOverride string) error {
+	dir := config.Dir(dirOverride)
+	if err := config.ClearPassword(dir); err != nil {
+		return err
+	}
+	fmt.Printf("sshole: password deleted in %s; password login is disabled after restart\n", dir)
+	if authorizedKeys, err := keys.LoadAuthorizedKeys(dir); err == nil && len(authorizedKeys) == 0 {
+		fmt.Fprintf(os.Stderr, "sshole: warning: %s has no public keys; sshole won't start until a password or key is added\n",
+			filepath.Join(dir, "authorized_keys"))
+	}
+	return nil
+}
+
 func runSvcCommand(cmd, dirOverride, listenOverride string) error {
 	switch cmd {
 	case "install":
@@ -182,7 +198,7 @@ func runSvcCommand(cmd, dirOverride, listenOverride string) error {
 func runServer(ctx context.Context, dirOverride, listenOverride string) error {
 	dir := config.Dir(dirOverride)
 
-	cfg, generatedPassword, err := config.Load(dir)
+	cfg, err := config.Load(dir)
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
@@ -190,19 +206,27 @@ func runServer(ctx context.Context, dirOverride, listenOverride string) error {
 		cfg.Listen = listenOverride
 	}
 
+	authorizedKeys, err := keys.LoadAuthorizedKeys(dir)
+	if err != nil {
+		return fmt.Errorf("load authorized_keys: %w", err)
+	}
+	if cfg.PasswordHash == "" && len(authorizedKeys) == 0 {
+		if abs, err := filepath.Abs(dir); err == nil {
+			dir = abs
+		}
+		return fmt.Errorf(`no login method configured in %s; either:
+  - set a password:    sshole -dir %q password
+  - add public keys to %s`, dir, dir, filepath.Join(dir, "authorized_keys"))
+	}
+
 	hostKey, err := keys.LoadOrGenerateHostKey(dir)
 	if err != nil {
 		return fmt.Errorf("load host key: %w", err)
 	}
 
-	authorizedKeys, err := keys.LoadAuthorizedKeys(dir)
-	if err != nil {
-		return fmt.Errorf("load authorized_keys: %w", err)
-	}
-
 	log.Printf("sshole: config directory: %s", dir)
-	if generatedPassword != "" {
-		log.Printf("sshole: generated initial password (won't be shown again): %s", generatedPassword)
+	if cfg.PasswordHash != "" {
+		log.Printf("sshole: password login enabled")
 	}
 	log.Printf("sshole: %d authorized public key(s) loaded", len(authorizedKeys))
 

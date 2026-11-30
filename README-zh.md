@@ -31,12 +31,15 @@ go tool make clean    # 刪除 out/
 
 ## 快速上手
 
-先在主控台執行一次，才能看到自動產生的密碼：
+先設定登入密碼（或把公開金鑰加進 `authorized_keys`），再啟動伺服器。兩者都沒設定時，sshole 會拒絕啟動。
 
 ```console
+> sshole.exe password
+New password:
+Retype new password:
 > sshole.exe
 sshole: config directory: C:\Users\you\sshole
-sshole: generated initial password (won't be shown again): Xy3...
+sshole: password login enabled
 sshole: 0 authorized public key(s) loaded
 sshole: listening addr=[::]:22007
 ```
@@ -67,7 +70,7 @@ ssh -p 22007 anyuser@<host>
 
 `svc install` 會記錄執行檔目前的路徑，所以請先把執行檔放到固定的位置再安裝。設定資料夾（`-dir`、`SSHOLE_CONFIG_DIR` 或目前目錄）會轉成絕對路徑，連同 `-listen` 參數一併存進服務的啟動指令，例如 `sshole.exe -dir D:\sshole -listen :2222 svc install`。
 
-Windows 服務預設以 `LocalSystem` 身分執行，這代表 **SSH 連線會取得 SYSTEM 權限**。服務沒有主控台，看不到初始密碼，所以請在啟動服務前先用 `sshole.exe password` 設定自己的密碼，或是改用公開金鑰登入。
+Windows 服務預設以 `LocalSystem` 身分執行，這代表 **SSH 連線會取得 SYSTEM 權限**。請在啟動服務前先用 `sshole.exe password` 設定密碼，或是加入公開金鑰，否則服務會立刻結束。
 
 Linux 不支援 `svc` 子指令，請用 systemd 或其他服務管理工具來執行 `sshole`。
 
@@ -91,7 +94,7 @@ Linux 不支援 `svc` 子指令，請用 systemd 或其他服務管理工具來�
 ```
 
 - **更改 port：** 修改 `listen`，或在命令列加上 `--listen host:port`，只覆寫這一次執行的設定。
-- **只用金鑰登入：** 把公開金鑰加進 `authorized_keys`，再刪掉 `passwordHash` 欄位，就會關閉密碼登入。
+- **只用金鑰登入：** 把公開金鑰加進 `authorized_keys`，再執行 `sshole password -d` 刪除密碼，就會關閉密碼登入。
 - **設定或更改密碼：** 執行 `sshole password`，再依提示輸入新密碼（如果使用自訂資料夾，要加上 `-dir <路徑>`），其他設定會保留。也可以直接把密碼當參數傳入（`sshole password <新密碼>`），但密碼會留在 shell 的指令紀錄裡；或是從 stdin 管線輸入。
 
 修改上述任何檔案後，都需要重新啟動 `sshole`。

@@ -36,12 +36,16 @@ go tool make clean    # removes out/
 
 ## Quick start
 
-Run it once in a console so you can see the generated password:
+Set a login password (or add public keys to `authorized_keys`), then start
+the server. sshole refuses to start until at least one of them is configured.
 
 ```console
+> sshole.exe password
+New password:
+Retype new password:
 > sshole.exe
 sshole: config directory: C:\Users\you\sshole
-sshole: generated initial password (won't be shown again): Xy3...
+sshole: password login enabled
 sshole: 0 authorized public key(s) loaded
 sshole: listening addr=[::]:22007
 ```
@@ -78,9 +82,8 @@ command line, along with any `-listen` flag, e.g.
 `sshole.exe -dir D:\sshole -listen :2222 svc install`.
 
 A service runs as `LocalSystem` by default, which means **SSH sessions get
-SYSTEM privileges**. Since a service has no console, the initial password
-can't be read from its output: set your own with `sshole.exe password`
-before starting the service, or use public-key authentication.
+SYSTEM privileges**. Set a password with `sshole.exe password` or add
+public keys before starting the service, or it will exit immediately.
 
 On Linux, `svc` subcommands are not supported; use systemd or your own
 service manager to run `sshole`.
@@ -108,8 +111,8 @@ directory. To use a different directory, pass `-dir <path>` or set
 
 - **Change the port:** edit `listen`, or pass `--listen host:port` on the
   command line to override it for one run.
-- **Use keys only:** add your public keys to `authorized_keys`, then delete
-  the `passwordHash` field to turn off password login.
+- **Use keys only:** add your public keys to `authorized_keys`, then run
+  `sshole password -d` to delete the password and turn off password login.
 - **Set or change the password:** run `sshole password` and type the new
   password at the prompt (add `-dir <path>` if you use a custom directory).
   Other settings are kept. You can also pass it as an argument
