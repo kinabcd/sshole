@@ -44,7 +44,7 @@ type exitStatusMsg struct {
 // handleSession services all out-of-band requests for a single "session"
 // channel: pty-req, window-change, shell/exec (RFC 4254 6.2/6.5/6.7), and
 // replies to anything else it doesn't understand.
-func handleSession(ch ssh.Channel, in <-chan *ssh.Request) {
+func handleSession(ch ssh.Channel, in <-chan *ssh.Request, workDir string) {
 	defer ch.Close()
 
 	var (
@@ -98,7 +98,7 @@ func handleSession(ch ssh.Channel, in <-chan *ssh.Request) {
 
 				go func() {
 					defer close(done)
-					code := run(ch, command, isExec, havePty, ptyReq, &mu, &activePty)
+					code := run(ch, command, workDir, isExec, havePty, ptyReq, &mu, &activePty)
 					slog.Info("session command finished (normal session end, NOT a server termination trigger)", "type", req.Type, "exit", code)
 					sendExitStatus(ch, code)
 				}()
@@ -114,7 +114,11 @@ func handleSession(ch ssh.Channel, in <-chan *ssh.Request) {
 				go func() {
 					defer close(done)
 					// Full filesystem access (no RootFS chroot).
-					srv, err := sftp.NewServer(ch)
+					var opts []sftp.ServerOption
+					if workDir != "" {
+						opts = append(opts, sftp.WithServerWorkingDirectory(workDir))
+					}
+					srv, err := sftp.NewServer(ch, opts...)
 					if err != nil {
 						slog.Error("sftp server init failed", "err", err)
 						sendExitStatus(ch, 1)
@@ -141,7 +145,7 @@ func reply(req *ssh.Request, ok bool) {
 	}
 }
 
-func run(ch ssh.Channel, command string, isExec, havePty bool, ptyReq ptyRequestMsg, mu *sync.Mutex, activePty *pty.Pty) int {
+func run(ch ssh.Channel, command, workDir string, isExec, havePty bool, ptyReq ptyRequestMsg, mu *sync.Mutex, activePty *pty.Pty) int {
 	var (
 		name string
 		args []string
@@ -153,12 +157,12 @@ func run(ch ssh.Channel, command string, isExec, havePty bool, ptyReq ptyRequest
 	}
 
 	if havePty {
-		return runWithPty(ch, name, args, ptyReq, mu, activePty)
+		return runWithPty(ch, name, args, workDir, ptyReq, mu, activePty)
 	}
-	return runPlain(ch, name, args)
+	return runPlain(ch, name, args, workDir)
 }
 
-func runWithPty(ch ssh.Channel, name string, args []string, ptyReq ptyRequestMsg, mu *sync.Mutex, activePty *pty.Pty) int {
+func runWithPty(ch ssh.Channel, name string, args []string, workDir string, ptyReq ptyRequestMsg, mu *sync.Mutex, activePty *pty.Pty) int {
 	p, err := pty.New()
 	if err != nil {
 		fmt.Fprintf(ch.Stderr(), "sshole: failed to allocate pty: %v\n", err)
@@ -185,7 +189,15 @@ func runWithPty(ch ssh.Channel, name string, args []string, ptyReq ptyRequestMsg
 		mu.Unlock()
 	}()
 
-	cmd := p.Command(name, args...)
+	// Unlike os/exec, go-pty does not search PATH, and on Windows it joins a
+	// relative program name onto cmd.Dir (so "cmd.exe" would become
+	// "<workDir>\cmd.exe"). Resolve it to an absolute path first.
+	path := name
+	if resolved, err := exec.LookPath(name); err == nil {
+		path = resolved
+	}
+	cmd := p.Command(path, args...)
+	cmd.Dir = workDir
 	// Pass the command line verbatim (no quote escaping) so cmd.exe sees
 	// the user's command exactly as typed.
 	cmd.SysProcAttr = verbatimCmdLine(name, args)
@@ -262,8 +274,9 @@ func runWithPty(ch ssh.Channel, name string, args []string, ptyReq ptyRequestMsg
 	return exitCodeFromError(err)
 }
 
-func runPlain(ch ssh.Channel, name string, args []string) int {
+func runPlain(ch ssh.Channel, name string, args []string, workDir string) int {
 	cmd := exec.Command(name, args...)
+	cmd.Dir = workDir
 	// Pass the command line verbatim (no quote escaping) so cmd.exe sees
 	// the user's command exactly as typed.
 	cmd.SysProcAttr = verbatimCmdLine(name, args)

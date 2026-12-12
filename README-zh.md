@@ -80,7 +80,7 @@ Linux 不支援 `svc` 子指令，請用 systemd 或其他服務管理工具來�
 
 | 檔案               | 用途                                       |
 |--------------------|--------------------------------------------|
-| `config.json`      | 監聽位址和 bcrypt 密碼雜湊                 |
+| `config.json`      | 監聽位址、bcrypt 密碼雜湊、連線起始目錄    |
 | `host_ed25519_key` | 伺服器 host key，第一次執行時自動產生      |
 | `authorized_keys`  | 允許登入的用戶端公開金鑰，OpenSSH 格式     |
 
@@ -89,13 +89,16 @@ Linux 不支援 `svc` 子指令，請用 systemd 或其他服務管理工具來�
 ```json
 {
   "listen": ":22007",
-  "passwordHash": "$2a$10$..."
+  "passwordHash": "$2a$10$...",
+  "workDir": "~/projects"
 }
 ```
 
 - **更改 port：** 修改 `listen`，或在命令列加上 `--listen host:port`，只覆寫這一次執行的設定。
 - **只用金鑰登入：** 把公開金鑰加進 `authorized_keys`，再執行 `sshole password -d` 刪除密碼，就會關閉密碼登入。
 - **設定或更改密碼：** 執行 `sshole password`，再依提示輸入新密碼（如果使用自訂資料夾，要加上 `-dir <路徑>`），其他設定會保留。也可以直接把密碼當參數傳入（`sshole password <新密碼>`），但密碼會留在 shell 的指令紀錄裡；或是從 stdin 管線輸入。
+
+- **更改起始目錄：** shell、指令和 SFTP 連線預設從執行 `sshole` 的使用者家目錄開始（Windows 服務則是 `LocalSystem` 的設定檔目錄）。要從其他地方開始，可以設定 `workDir`：可以是絕對路徑、以 `~/` 開頭表示家目錄底下的路徑，或是相對路徑（相對於設定資料夾）。目錄必須存在，否則 `sshole` 不會啟動。
 
 修改上述任何檔案後，都需要重新啟動 `sshole`。
 

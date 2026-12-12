@@ -19,10 +19,13 @@ const shutdownTimeout = 5 * time.Second
 type Server struct {
 	listen    string
 	sshConfig *ssh.ServerConfig
+	workDir   string
 }
 
-func New(listen string, sshConfig *ssh.ServerConfig) *Server {
-	return &Server{listen: listen, sshConfig: sshConfig}
+// New creates a server. Shells, commands and SFTP sessions start in workDir;
+// if it is empty they inherit the server's own working directory.
+func New(listen string, sshConfig *ssh.ServerConfig, workDir string) *Server {
+	return &Server{listen: listen, sshConfig: sshConfig, workDir: workDir}
 }
 
 // Run listens for SSH connections and serves them until ctx is canceled.
@@ -56,7 +59,7 @@ func (s *Server) Run(ctx context.Context) error {
 			}
 		}
 		wg.Go(func() {
-			handleConn(nc, s.sshConfig)
+			handleConn(nc, s.sshConfig, s.workDir)
 		})
 	}
 }
@@ -74,7 +77,7 @@ func waitWithTimeout(wg *sync.WaitGroup, timeout time.Duration) {
 	}
 }
 
-func handleConn(nc net.Conn, cfg *ssh.ServerConfig) {
+func handleConn(nc net.Conn, cfg *ssh.ServerConfig, workDir string) {
 	defer nc.Close()
 
 	conn, chans, reqs, err := ssh.NewServerConn(nc, cfg)
@@ -99,7 +102,7 @@ func handleConn(nc net.Conn, cfg *ssh.ServerConfig) {
 			continue
 		}
 		wg.Go(func() {
-			handleSession(ch, requests)
+			handleSession(ch, requests, workDir)
 		})
 	}
 	wg.Wait()

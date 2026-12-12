@@ -96,7 +96,7 @@ directory. To use a different directory, pass `-dir <path>` or set
 
 | File               | Purpose                                                    |
 |--------------------|------------------------------------------------------------|
-| `config.json`      | Listen address and bcrypt password hash                    |
+| `config.json`      | Listen address, bcrypt password hash, session directory    |
 | `host_ed25519_key` | Server host key, generated on first run                    |
 | `authorized_keys`  | Client public keys allowed to log in, OpenSSH format       |
 
@@ -105,7 +105,8 @@ directory. To use a different directory, pass `-dir <path>` or set
 ```json
 {
   "listen": ":22007",
-  "passwordHash": "$2a$10$..."
+  "passwordHash": "$2a$10$...",
+  "workDir": "~/projects"
 }
 ```
 
@@ -118,6 +119,13 @@ directory. To use a different directory, pass `-dir <path>` or set
   Other settings are kept. You can also pass it as an argument
   (`sshole password <new-password>`), but then it ends up in your shell
   history, or pipe it in on stdin.
+
+- **Change the starting directory:** shells, commands and SFTP sessions start
+  in the home directory of the user running `sshole` (for the Windows service,
+  that is the `LocalSystem` profile). Set `workDir` to start somewhere else:
+  an absolute path, a path starting with `~/` for one under the home
+  directory, or a relative path, which is relative to the config directory.
+  The directory must exist, or `sshole` refuses to start.
 
 Restart `sshole` after changing any of these files.
 

@@ -15,6 +15,9 @@ const DefaultListen = ":22007"
 type ServerConfig struct {
 	Listen       string `json:"listen"`
 	PasswordHash string `json:"passwordHash,omitempty"`
+	// WorkDir is the directory sessions start in. Empty means the user's
+	// home directory; see ResolveWorkDir for the accepted forms.
+	WorkDir string `json:"workDir,omitempty"`
 }
 
 // Load reads config.json from dir. If it doesn't exist yet, it is created

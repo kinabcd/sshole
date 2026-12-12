@@ -224,12 +224,24 @@ func runServer(ctx context.Context, dirOverride, listenOverride string) error {
 		return fmt.Errorf("load host key: %w", err)
 	}
 
+	workDir, err := config.ResolveWorkDir(dir, cfg.WorkDir)
+	if err != nil {
+		if cfg.WorkDir != "" {
+			return fmt.Errorf("workDir %q in config.json: %w", cfg.WorkDir, err)
+		}
+		log.Printf("sshole: home directory unavailable (%v); sessions start in the server's working directory", err)
+		workDir = ""
+	}
+
 	log.Printf("sshole: config directory: %s", dir)
+	if workDir != "" {
+		log.Printf("sshole: session working directory: %s", workDir)
+	}
 	if cfg.PasswordHash != "" {
 		log.Printf("sshole: password login enabled")
 	}
 	log.Printf("sshole: %d authorized public key(s) loaded", len(authorizedKeys))
 
 	sshConfig := server.BuildSSHConfig(hostKey, authorizedKeys, cfg)
-	return server.New(cfg.Listen, sshConfig).Run(ctx)
+	return server.New(cfg.Listen, sshConfig, workDir).Run(ctx)
 }
