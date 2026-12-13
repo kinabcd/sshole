@@ -72,6 +72,9 @@ func main() {
 			default:
 				err = runPasswordCommand(*dirOverride, "")
 			}
+		case server.SFTPServerCommand:
+			// Internal: started by the server for each SFTP session.
+			err = server.ServeSFTPStdio()
 		default:
 			fmt.Fprintf(os.Stderr, "sshole: unknown command %q\n", args[0])
 			usage()

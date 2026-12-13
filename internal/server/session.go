@@ -11,7 +11,6 @@ import (
 	"time"
 
 	pty "github.com/aymanbagabas/go-pty"
-	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -113,19 +112,9 @@ func handleSession(ch ssh.Channel, in <-chan *ssh.Request, workDir string) {
 				slog.Info("session started", "type", "subsystem", "name", m.Name)
 				go func() {
 					defer close(done)
-					// Full filesystem access (no RootFS chroot).
-					var opts []sftp.ServerOption
-					if workDir != "" {
-						opts = append(opts, sftp.WithServerWorkingDirectory(workDir))
-					}
-					srv, err := sftp.NewServer(ch, opts...)
-					if err != nil {
-						slog.Error("sftp server init failed", "err", err)
-						sendExitStatus(ch, 1)
-						return
-					}
-					srv.Serve()
-					sendExitStatus(ch, 0)
+					code := runSFTP(ch, workDir)
+					slog.Info("sftp session finished", "exit", code)
+					sendExitStatus(ch, code)
 				}()
 
 			default:
@@ -280,6 +269,12 @@ func runPlain(ch ssh.Channel, name string, args []string, workDir string) int {
 	// Pass the command line verbatim (no quote escaping) so cmd.exe sees
 	// the user's command exactly as typed.
 	cmd.SysProcAttr = verbatimCmdLine(name, args)
+	return runProcess(ch, cmd)
+}
+
+// runProcess runs cmd with its stdin, stdout and stderr connected to ch and
+// returns its exit code.
+func runProcess(ch ssh.Channel, cmd *exec.Cmd) int {
 	cmd.Stdout = ch
 	cmd.Stderr = ch.Stderr()
 
@@ -304,9 +299,11 @@ func runPlain(ch ssh.Channel, name string, args []string, workDir string) int {
 	if err := cmd.Start(); err != nil {
 		stdinR.Close()
 		stdinW.Close()
-		fmt.Fprintf(ch.Stderr(), "sshole: failed to start %s: %v\n", name, err)
+		fmt.Fprintf(ch.Stderr(), "sshole: failed to start %s: %v\n", cmd.Path, err)
 		return 1
 	}
+	// The child has its own copy of the read end now.
+	stdinR.Close()
 	return exitCodeFromError(cmd.Wait())
 }
 
